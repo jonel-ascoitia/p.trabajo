@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Sistema de Cafetería</title>
+  <style>
+    /* --------- Estilos Globales --------- */
+    body {
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #fdfbfb, #ebedee);
+      margin: 0;
+      padding: 20px;
+      color: #333;
+    }
+
+    h1 {
+      text-align: center;
+      color: #2e7d32;
+      margin-bottom: 5px;
+      font-size: 2.5rem;
+    }
+
+    #fecha-actual {
+      text-align: center;
+      font-size: 1rem;
+      color: #666;
+      margin-bottom: 30px;
+    }
+
+    h2 {
+      color: #2e7d32;
+      font-size: 1.4rem;
+      margin-bottom: 15px;
+    }
+
+    /* --------- Secciones tipo Card --------- */
+    .section {
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px;
+      margin: 20px auto;
+      box-shadow: 0 4px 12px rgba(0,0,0,.1);
+      transition: transform .2s ease;
+      max-width: 900px;
+    }
+
+    .section:hover {
+      transform: translateY(-3px);
+    }
+
+    /* --------- Formularios --------- */
+    input, select, button {
+      padding: 10px 12px;
+      margin: 6px 4px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      font-size: 0.95rem;
+    }
+
+    select, input[type="number"] {
+      width: auto;
+      min-width: 180px;
+    }
+
+    input[type="number"].cantidad-editable {
+      width: 90px;
+    }
+
+    /* --------- Botones --------- */
+    button {
+      background: #2e7d32;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      transition: background .2s ease, transform .1s ease;
+      font-weight: bold;
+    }
+
+    button:hover {
+      background: #256528;
+      transform: scale(1.05);
+    }
+
+    button.borrar-venta {
+      background: #e53935;
+      font-size: 0.8rem;
+      padding: 6px 10px;
+    }
+
+    button.borrar-venta:hover {
+      background: #c62828;
+    }
+
+    /* --------- Tablas --------- */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 15px;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      border: 1px solid #eee;
+      padding: 10px;
+      text-align: center;
+    }
+
+    th {
+      background: #f5f5f5;
+      font-weight: bold;
+      color: #444;
+    }
+
+    tr:nth-child(even) {
+      background: #fafafa;
+    }
+
+    /* --------- Errores --------- */
+    .error {
+      color: #e53935;
+      font-size: 0.85rem;
+      margin-top: 8px;
+    }
+
+    /* --------- Responsive --------- */
+    @media (max-width: 768px) {
+      .section {
+        padding: 15px;
+      }
+      table {
+        font-size: 0.8rem;
+      }
+      h1 {
+        font-size: 2rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>☕ Sistema de Gestión de Cafetería</h1>
+  <div id="fecha-actual"></div>
+
+  <!-- Inventario -->
+  <div class="section">
+    <h2>📦 Inventario</h2>
+    <select id="producto-inventario">
+      <option value="azucar">Azúcar (gramos)</option>
+      <option value="cafe">Café (gramos)</option>
+    </select>
+    <input type="number" id="cantidad-inventario" placeholder="Cantidad a agregar" min="0">
+    <button onclick="agregarInventario()">Agregar</button>
+    <div id="error-inventario" class="error"></div>
+    <table id="tabla-inventario">
+      <thead>
+        <tr><th>Producto</th><th>Cantidad (gramos)</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Ventas -->
+  <div class="section">
+    <h2>💰 Ventas Diarias</h2>
+    <select id="producto-venta">
+      <option value="taza-cafe">Taza de Café</option>
+    </select>
+    <input type="number" id="cantidad-venta" placeholder="Cantidad a vender" min="1" value="1">
+    <button onclick="registrarVenta()">Registrar Venta</button>
+    <div id="error-venta" class="error"></div>
+    <p><b>Ventas diarias de tazas de café:</b> <span id="ventas-diarias">0</span></p>
+    <table id="tabla-ventas-diarias">
+      <thead>
+        <tr><th>Producto</th><th>Cantidad</th><th>Hora</th><th>Acción</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Resumen -->
+  <div class="section">
+    <h2>📊 Resumen Semanal</h2>
+    <button onclick="generarResumenSemanal()">Generar Resumen</button>
+    <table id="tabla-resumen-semanal">
+      <thead>
+        <tr><th>Día</th><th>Producto</th><th>Cantidad Total</th><th>Horas</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Reset -->
+  <div class="section">
+    <h2>♻️ Resetear Datos</h2>
+    <button onclick="resetearDatos()">Resetear Datos</button>
+    <div id="error-reset" class="error"></div>
+  </div>
+
+  <script>
+    const TZ = 'America/Lima';
+
+    // Estado
+    let inventario = JSON.parse(localStorage.getItem('inventario')) || { azucar: 0, cafe: 0 };
+    let ventas = JSON.parse(localStorage.getItem('ventas')) || [];
+    const recetas = { 'taza-cafe': { azucar: 100, cafe: 100 } };
+
+    // Mapeo de nombres legibles
+    const nombresProductos = {
+      "taza-cafe": "Taza de Café",
+      "azucar": "Azúcar",
+      "cafe": "Café"
+    };
+
+    // ===== Mostrar fecha y hora actual =====
+    function actualizarFechaHora() {
+      const ahora = new Date();
+      const fechaHora = ahora.toLocaleString('es-PE', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+        timeZone: TZ
+      });
+      document.getElementById('fecha-actual').innerText = "📅 " + fechaHora;
+    }
+    setInterval(actualizarFechaHora, 1000);
+    actualizarFechaHora();
+
+    // ===== Utilidades =====
+    const keyLima = (date) =>
+      date.toLocaleDateString('en-CA', { timeZone: TZ });
+
+    const prettyDMY = (yyyy_mm_dd) => {
+      const [y, m, d] = yyyy_mm_dd.split('-').map(Number);
+      return `${d}/${m}/${y}`;
+    };
+
+    // ===== Inventario =====
+    function actualizarTablaInventario() {
+      const tbody = document.querySelector('#tabla-inventario tbody');
+      tbody.innerHTML = '';
+      for (let prod in inventario) {
+        const nombre = nombresProductos[prod] || prod;
+        tbody.innerHTML += `
+          <tr>
+            <td>${nombre}</td>
+            <td><input type="number" class="cantidad-editable" value="${inventario[prod]}"
+                min="0" onchange="actualizarCantidadInventario('${prod}', this.value)"></td>
+          </tr>`;
+      }
+    }
+
+    function actualizarCantidadInventario(producto, nuevaCantidad) {
+      const cantidad = parseInt(nuevaCantidad);
+      if (isNaN(cantidad) || cantidad < 0) return;
+      inventario[producto] = cantidad;
+      localStorage.setItem('inventario', JSON.stringify(inventario));
+    }
+
+    function agregarInventario() {
+      const producto = document.getElementById('producto-inventario').value;
+      const cantidad = parseInt(document.getElementById('cantidad-inventario').value);
+      if (isNaN(cantidad) || cantidad <= 0) {
+        document.getElementById('error-inventario').innerText = "Ingrese una cantidad válida.";
+        return;
+      }
+      document.getElementById('error-inventario').innerText = "";
+      inventario[producto] += cantidad;
+      localStorage.setItem('inventario', JSON.stringify(inventario));
+      actualizarTablaInventario();
+      document.getElementById('cantidad-inventario').value = '';
+    }
+
+    // ===== Ventas =====
+    function registrarVenta() {
+      const producto = document.getElementById('producto-venta').value;
+      const cantidad = parseInt(document.getElementById('cantidad-venta').value);
+      if (isNaN(cantidad) || cantidad <= 0) {
+        document.getElementById('error-venta').innerText = "Ingrese una cantidad válida.";
+        return;
+      }
+
+      const receta = recetas[producto];
+      for (let ing in receta) {
+        if (inventario[ing] < receta[ing] * cantidad) {
+          document.getElementById('error-venta').innerText =
+            `No hay suficiente ${nombresProductos[ing]}. Necesitas ${receta[ing] * cantidad}g, pero tienes ${inventario[ing]}g.`;
+          return;
+        }
+      }
+
+      for (let ing in receta) inventario[ing] -= receta[ing] * cantidad;
+      localStorage.setItem('inventario', JSON.stringify(inventario));
+
+      ventas.push({ producto, cantidad, timestamp: new Date().toISOString() });
+      localStorage.setItem('ventas', JSON.stringify(ventas));
+
+      document.getElementById('error-venta').innerText = "";
+      actualizarTablaInventario();
+      actualizarVentasDiarias();
+    }
+
+    function actualizarVentasDiarias() {
+      const hoyKey = keyLima(new Date());
+      const tbody = document.querySelector('#tabla-ventas-diarias tbody');
+      tbody.innerHTML = '';
+      let totalCafe = 0;
+
+      ventas.forEach((venta, i) => {
+        const ventaKey = keyLima(new Date(venta.timestamp));
+        if (ventaKey === hoyKey) {
+          const hora = new Date(venta.timestamp).toLocaleTimeString('es-PE', {
+            hour12: false, timeZone: TZ
+          });
+          tbody.innerHTML += `
+            <tr>
+              <td>${nombresProductos[venta.producto] || venta.producto}</td>
+              <td>${venta.cantidad}</td>
+              <td>${hora}</td>
+              <td><button class="borrar-venta" onclick="borrarVenta(${i})">Borrar</button></td>
+            </tr>`;
+          if (venta.producto === 'taza-cafe') totalCafe += venta.cantidad;
+        }
+      });
+      document.getElementById('ventas-diarias').innerText = totalCafe;
+    }
+
+    function borrarVenta(i) {
+      const venta = ventas[i];
+      if (!venta) return;
+      const receta = recetas[venta.producto];
+      for (let ing in receta) inventario[ing] += receta[ing] * venta.cantidad;
+      ventas.splice(i, 1);
+      localStorage.setItem('ventas', JSON.stringify(ventas));
+      localStorage.setItem('inventario', JSON.stringify(inventario));
+      actualizarTablaInventario();
+      actualizarVentasDiarias();
+      generarResumenSemanal();
+    }
+
+    // ===== Resumen semanal =====
+    function generarResumenSemanal() {
+      const tbody = document.querySelector('#tabla-resumen-semanal tbody');
+      tbody.innerHTML = '';
+
+      const hoyKey = keyLima(new Date());
+      const [y, m, d] = hoyKey.split('-').map(Number);
+      const hoyUTC = Date.UTC(y, m - 1, d);
+
+      const resumen = {};
+      ventas.forEach(v => {
+        const ventaKey = keyLima(new Date(v.timestamp));
+        const [vy, vm, vd] = ventaKey.split('-').map(Number);
+        const ventaUTC = Date.UTC(vy, vm - 1, vd);
+
+        const diffDays = Math.floor((hoyUTC - ventaUTC) / (24 * 60 * 60 * 1000));
+        if (diffDays >= 0 && diffDays < 7) {
+          if (!resumen[ventaKey]) resumen[ventaKey] = {};
+          if (!resumen[ventaKey][v.producto]) resumen[ventaKey][v.producto] = { cantidad: 0, horas: [] };
+          resumen[ventaKey][v.producto].cantidad += v.cantidad;
+          resumen[ventaKey][v.producto].horas.push(
+            new Date(v.timestamp).toLocaleTimeString('es-PE', { hour12: false, timeZone: TZ })
+          );
+        }
+      });
+
+      Object.keys(resumen).sort().forEach(diaKey => {
+        Object.keys(resumen[diaKey]).forEach(prod => {
+          const nombreProd = nombresProductos[prod] || prod;
+          const row = `
+            <tr>
+              <td>${prettyDMY(diaKey)}</td>
+              <td>${nombreProd}</td>
+              <td>${resumen[diaKey][prod].cantidad}</td>
+              <td>${resumen[diaKey][prod].horas.join(', ')}</td>
+            </tr>`;
+          tbody.insertAdjacentHTML('beforeend', row);
+        });
+      });
+    }
+
+    // ===== Resetear =====
+    function resetearDatos() {
+      if (!confirm("¿Seguro que deseas resetear todos los datos?")) return;
+      localStorage.clear();
+      inventario = { azucar: 0, cafe: 0 };
+      ventas = [];
+      actualizarTablaInventario();
+      actualizarVentasDiarias();
+      generarResumenSemanal();
+    }
+
+    // ===== Inicializar =====
+    actualizarTablaInventario();
+    actualizarVentasDiarias();
+    generarResumenSemanal();
+  </script>
+</body>
+</html>
